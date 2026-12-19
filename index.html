@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101d35"><title>Mijn Radio</title>
+<style>
+:root{--navy:#101d35;--blue:#2878dc;--paper:#f4f6fa;--white:#fff;--muted:#68758a;--line:#dce2eb}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--navy);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--navy);color:white;padding:26px max(18px,calc((100% - 1050px)/2)) 22px}
+.brand{font-size:12px;letter-spacing:.16em;color:#aab9d0}.brand strong{display:block;font:700 34px Georgia,serif;letter-spacing:0;color:#fff}
+header p{margin:6px 0 0;color:#c7d1e0}
+main{max-width:1050px;margin:auto;padding:18px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+button,select,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;cursor:pointer;background:#e5ebf4;color:var(--navy);font-weight:650}
+button.active,.primary{background:var(--blue);color:white}.danger{background:#fae8e8;color:#a32b2b}
+.panel,.card{background:white;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+h2{font:700 25px Georgia,serif;margin:0 0 12px}h3{font-size:18px;margin:0}
+.small{font-size:13px;color:var(--muted)}.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+select,input{border:1px solid var(--line);border-radius:9px;padding:10px;background:white;color:var(--navy)}
+.row{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.day{width:48px;flex:none;background:#edf2f9;border-radius:9px;text-align:center;padding:7px 3px;font-weight:800}
+.info{flex:1;min-width:0}.info strong{display:block}.info span{font-size:13px;color:var(--muted)}
+.actions{display:flex;gap:7px;flex-wrap:wrap}.actions a{font-size:13px;color:var(--blue)}
+.badge{display:inline-block;background:#eaf2ff;color:#1e5eae;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:700;margin-bottom:7px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}form label{font-size:13px;color:var(--muted)}form input,form select{width:100%;display:block;margin-top:4px}form .wide{grid-column:1/-1}
+.notice{background:#fff7e6;border:1px solid #f0d79d;border-radius:10px;padding:12px;margin-bottom:14px;font-size:14px}
+audio{width:100%;margin-top:12px}
+@media(max-width:620px){.row{align-items:flex-start}.row .actions{max-width:105px}form{grid-template-columns:1fr}.wide{grid-column:auto}.day{width:42px}}
+</style></head>
+<body>
+<header><div class="brand">PERSOONLIJK RADIO-OVERZICHT<strong>Mijn Radio</strong></div><p>DreamSessions · Heel Hollands</p></header>
+<main>
+<div class="notice"><b>JSON-versie zonder database.</b> Wijzigingen worden eerst alleen in deze browser bewaard. Gebruik ‘JSON downloaden’ en upload het bestand daarna naar GitHub om de openbare planning bij te werken.</div>
+<nav id="nav">
+<button class="active" data-tab="overzicht">Overzicht</button><button data-tab="agenda">Agenda</button><button data-tab="beheer">Beheer</button>
+</nav>
+<section id="app"></section>
+<section class="panel" id="playerPanel" hidden><b id="playerTitle">Luister live</b><audio id="audio" controls></audio><div class="small" id="playerNote"></div></section>
+</main>
+<script>
+const DAYS=["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
+let baseShows=[],shows=[],tab="overzicht",filter="Alles",editing=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function nextDate(s){let d=new Date(),x=new Date();x.setHours(+s.start.slice(0,2),+s.start.slice(3,5),0,0);x.setDate(d.getDate()+((s.day-d.getDay()+7)%7));if(x<=d)x.setDate(x.getDate()+7);return x}
+function dateNL(d){return d.toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long"})}
+function sorted(){return [...shows].sort((a,b)=>nextDate(a).getTime()-nextDate(b).getTime())}
+function persist(){localStorage.setItem("mijn-radio-shows",JSON.stringify(shows))}
+function loadOverrides(){try{let x=localStorage.getItem("mijn-radio-shows");if(x)shows=JSON.parse(x)}catch{shows=[...baseShows]}}
+function row(s){return `<div class="row"><div class="day">${DAYS[s.day].slice(0,2).toUpperCase()}<br><small>${s.start}</small></div><div class="info"><span class="badge">${esc(s.program)}</span><strong>${esc(s.station)}</strong><span>${DAYS[s.day]} · ${s.start}–${s.end}</span><div class="actions">${s.website?`<a href="${esc(s.website)}" target="_blank" rel="noopener">Website</a>`:""}${s.stream?`<a href="#" data-play="${esc(s.id)}">Luister live</a>`:""}${s.stream&&s.stream.startsWith("http://")?`<span class="small"> · HTTP-stream: mogelijk geblokkeerd op HTTPS</span>`:""}</div></div></div>`}
+function render(){
+$("#nav").querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+if(tab==="overzicht"){
+let list=sorted(),next=list[0];
+$("#app").innerHTML=`<div class="panel"><div class="small">EERSTVOLGENDE UITZENDING</div><h2>${next?esc(next.station):"Nog geen uitzendingen"}</h2>${next?`<span class="badge">${esc(next.program)}</span><p>${dateNL(nextDate(next))} · ${next.start}–${next.end}</p>`:""}</div>
+<div class="filters"><select id="filter"><option>Alles</option><option>DreamSessions</option><option>Heel Hollands</option></select><span class="small">${shows.length} uitzendingen</span></div>
+<div class="panel"><h2>Uitzendschema</h2>${list.filter(s=>filter==="Alles"||s.program===filter).map(row).join("")}</div>`;
+$("#filter").value=filter;$("#filter").onchange=e=>{filter=e.target.value;render()};
+}else if(tab==="agenda"){
+$("#app").innerHTML=`<div class="panel"><h2>Agenda</h2><p class="small">De eerstvolgende uitzendingen op volgorde.</p>${sorted().map(s=>`<div class="row"><div class="info"><span>${dateNL(nextDate(s))} · ${s.start}–${s.end}</span><strong>${esc(s.station)}</strong><span>${esc(s.program)}</span></div></div>`).join("")}</div>`;
+}else renderAdmin();
+bindActions();
+}
+function renderAdmin(){
+$("#app").innerHTML=`<div class="panel"><h2>Beheer uitzendingen</h2><p class="small">Beheer werkt lokaal in deze browser. Er is geen centrale login of database op GitHub Pages.</p>
+<form id="showForm">
+<label>Programma<select name="program"><option>DreamSessions</option><option>Heel Hollands</option></select></label>
+<label>Station<input name="station" required></label>
+<label>Dag<select name="day">${DAYS.map((d,i)=>`<option value="${i}">${d}</option>`).join("")}</select></label>
+<label>Begintijd<input name="start" type="time" value="20:00" required></label>
+<label>Eindtijd<input name="end" type="time" value="21:00" required></label>
+<label>Website<input name="website" type="url" placeholder="https://..."></label>
+<label class="wide">Stream URL<input name="stream" type="url" placeholder="https://... of http://..."></label>
+<label class="wide">Status JSON URL (optioneel)<input name="statusUrl" type="url"></label>
+<div class="wide"><button class="primary" type="submit">${editing?"Wijziging opslaan":"Uitzending toevoegen"}</button> <button type="button" id="cancelEdit">Annuleren</button></div>
+</form></div>
+<div class="panel"><h2>Gegevens bewaren</h2><p class="small">Download de aangepaste planning als JSON. Upload daarna data/shows.json in GitHub om de openbare versie bij te werken.</p>
+<button class="primary" id="download">JSON downloaden</button> <label class="small">JSON terugzetten <input id="import" type="file" accept="application/json"></label>
+</div>
+<div class="panel"><h2>Ingevoerde uitzendingen</h2>${sorted().map(s=>`<div class="row"><div class="info"><strong>${esc(s.station)}</strong><span>${esc(s.program)} · ${DAYS[s.day]} · ${s.start}–${s.end}</span></div><button data-edit="${esc(s.id)}">Bewerk</button><button class="danger" data-delete="${esc(s.id)}">Verwijder</button></div>`).join("")}</div>`;
+const form=$("#showForm");
+if(editing){let s=shows.find(x=>x.id===editing);if(s)Object.entries({program:s.program,station:s.station,day:s.day,start:s.start,end:s.end,website:s.website,stream:s.stream,statusUrl:s.statusUrl}).forEach(([k,v])=>form.elements[k].value=v||"")}
+form.onsubmit=e=>{e.preventDefault();let d=Object.fromEntries(new FormData(form));let item={id:editing||"show-"+Date.now(),program:d.program,station:d.station.trim(),day:+d.day,start:d.start,end:d.end,website:d.website,stream:d.stream,statusUrl:d.statusUrl,confirmed:false};if(editing)shows=shows.map(x=>x.id===editing?item:x);else shows.push(item);editing=null;persist();render()};
+$("#cancelEdit").onclick=()=>{editing=null;render()};
+$("#download").onclick=()=>downloadJSON();
+$("#import").onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let v=JSON.parse(await f.text());if(!Array.isArray(v))throw Error();shows=v;persist();editing=null;render();alert("JSON is ingelezen.")}catch{alert("Dit is geen geldig shows.json-bestand.")}};
+}
+function downloadJSON(){let blob=new Blob([JSON.stringify(shows,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="shows.json";a.click();URL.revokeObjectURL(a.href)}
+function bindActions(){
+document.querySelectorAll("[data-play]").forEach(a=>a.onclick=e=>{e.preventDefault();let s=shows.find(x=>x.id===a.dataset.play);if(!s)return;if(s.stream.startsWith("http://")){$("#playerNote").textContent="Dit is een HTTP-stream. Browsers kunnen deze blokkeren vanaf een beveiligde HTTPS-website."}else $("#playerNote").textContent="Stream rechtstreeks vanaf het radiostation.";$("#playerTitle").textContent=s.station;$("#playerPanel").hidden=false;$("#audio").src=s.stream;$("#audio").play().catch(()=>$("#playerNote").textContent="Afspelen lukte niet. Het station kan de stream blokkeren of offline zijn.");});
+document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{editing=b.dataset.edit;render()});
+document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{if(confirm("Deze uitzending verwijderen?")){shows=shows.filter(s=>s.id!==b.dataset.delete);persist();render()}});
+}
+$("#nav").onclick=e=>{let b=e.target.closest("button[data-tab]");if(b){tab=b.dataset.tab;editing=null;render()}};
+fetch("./data/shows.json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{baseShows=data;shows=[...baseShows];loadOverrides();render()}).catch(()=>{$("#app").innerHTML="<div class='panel'>Het bestand data/shows.json ontbreekt. Upload de mapstructuur volledig naar GitHub.</div>"});
+</script></body></html>
